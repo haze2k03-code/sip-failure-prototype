@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIP Failure Prototype</title>
+<meta name="claude:search" content="A clickable phone prototype showing how a trading app could handle mutual fund SIP debit failures: a pre-debit reminder with skip, a mandate health check, reason-based failure screens with retries, and a retain screen to lower, skip, pause or move an SIP. A simulate panel switches the debit-day result between success, low balance, a revoked mandate, a low limit and a bank error. Dark fintech app mock-up with case-study notes beside it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a product case-study prototype, calm and precise
+   IDEA the trading app's own screens, rebuilt at 393x852 from measured screenshots, with the new SIP flows in its patterns
+   PICTURE a working iPhone-sized prototype; debit day driven by a simulate switch
+   COLOUR #060a0f ground with teal glows, white #f8fafc pills, grey #3c454c pills, greys #9ba6b0/#76828f, green #95dc7a, toast red #801c1c
+   TYPE Inter for UI, JetBrains Mono for money, dates and figures
+   LAYOUT laptop: simulate | phone | notes; tablet: phone + side column; phone: title, phone, controls, notes */
+:root{color-scheme:dark;--bg:#060a0f;--w:#f8fafc;--g1:#9ba6b0;--g2:#76828f;--g3:#56616b;--grn:#95dc7a;--red:#f97070;--line:#24282c;--p2:#3c454c;--sel:#d0d7dc;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:#030508;color:var(--w);font:15px/1.45 var(--sans);overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--grn);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{max-width:1240px;margin:0 auto;padding:28px max(16px,3vw) 8px}
+.top h1{font-size:clamp(28px,3.4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+.top p{margin:0;color:var(--g1);max-width:72ch}
+.top .fine{font-size:13px;margin-top:6px;color:var(--g2)}
+.wrap{max-width:1240px;margin:0 auto;padding:20px max(16px,3vw) 48px;display:grid;grid-template-columns:250px 413px minmax(0,1fr);gap:30px;align-items:start}
+.side{background:#0a1016;border:1px solid #1a2128;border-radius:20px;padding:18px}
+.side h2{font-size:16px;margin:0 0 12px}
+.lab{font-size:13px;color:var(--g1);margin:14px 0 6px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border:1px solid var(--line);border-radius:14px}
+.seg button{flex:1 1 auto;min-height:40px;padding:6px 10px;border-radius:11px;border:1px solid transparent;background:transparent;color:var(--g1);font-size:14px}
+.seg.col{flex-direction:column;flex-wrap:nowrap}
+.seg.col button{flex:none;text-align:left;padding:6px 14px}
+.seg button[aria-pressed=true]{background:var(--p2);border-color:var(--sel);color:var(--w);font-weight:600}
+.run{width:100%;margin-top:16px;min-height:48px;border-radius:999px;border:0;background:var(--w);color:#05080b;font-weight:600;font-size:16px}
+.reset{width:100%;margin-top:8px;min-height:48px;border-radius:999px;border:1px solid #75818e;background:transparent;font-weight:600}
+.hint{font-size:13px;color:var(--g1);margin:12px 0 0}
+</style>
+<header class="top">
+<h1>SIP failures, handled before they become exits</h1>
+<p>A clickable concept for mutual fund SIPs in a trading app: prevent a failed debit, recover from one, and keep the SIP alive after a miss. Set the debit-day result, then tap through the phone.</p>
+<p class="fine">Concept prototype by Piyush Kumar Mishra for a product case study, rebuilt in the app's existing visual patterns. Not affiliated with Nubra. No real payments; fund figures and values are sample data.</p>
+</header>
+<main class="wrap">
+<section class="side" id="sim" aria-label="Simulate">
+<h2>Simulate</h2>
+<div class="lab">Debit-day result</div>
+<div class="seg col" id="simRes">
+<button type="button" data-sim="success">Success</button>
+<button type="button" data-sim="low">Low balance</button>
+<button type="button" data-sim="mandate">Mandate revoked</button>
+<button type="button" data-sim="limit">Limit too low</button>
+<button type="button" data-sim="bank">Bank error</button>
+</div>
+<div class="lab">Missed in a row before this month</div>
+<div class="seg" id="simPrior">
+<button type="button" data-prior="0">0</button>
+<button type="button" data-prior="1">1</button>
+<button type="button" data-prior="2">2</button>
+</div>
+<button type="button" class="run" id="runDebit">Run debit day · 15 Dec</button>
+<button type="button" class="reset" id="reset">Reset prototype</button>
+<p class="hint">UPI requests approve themselves after 3 seconds, as if you had approved them in your UPI app.</p>
+<p class="hint">Prevention works too: move money, set up the mandate again or raise the limit before running the debit day, and the debit goes through.</p>
+</section>
+<style>
+.pw{width:413px;height:872px;position:relative}
+.phone{position:absolute;left:0;top:0;width:413px;height:872px;border-radius:64px;background:#0b0e12;padding:10px;box-shadow:0 0 0 1px #2c333a,0 30px 80px rgba(0,0,0,.6);transform-origin:0 0}
+.dev{position:relative;width:393px;height:852px;border-radius:54px;overflow:hidden;background:var(--bg)}
+.isl{position:absolute;top:11px;left:133px;width:127px;height:37px;border-radius:20px;background:#000;z-index:9}
+.sb{position:absolute;top:0;left:0;right:0;height:54px;z-index:8;pointer-events:none}
+.sb .t{position:absolute;left:45px;top:17px;font:600 15.5px/22px var(--sans);letter-spacing:-.01em}
+.sb .ic{position:absolute;right:29px;top:21px;display:flex;gap:6px;align-items:center}
+.hi{position:absolute;bottom:8px;left:129px;width:135px;height:5px;border-radius:3px;background:#8d939a;z-index:8;pointer-events:none}
+.scr{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none}
+.scr::-webkit-scrollbar{display:none}
+.gt{background:radial-gradient(56% 150px at 50% 0,rgba(22,60,48,.55),transparent),linear-gradient(#081c27 0,#081b25 110px,#081821 200px,#07131b 333px,#060c11 500px,#060a0f 667px) #060a0f}
+.gb{background:radial-gradient(56% 150px at 50% 100%,rgba(22,60,48,.55),transparent),linear-gradient(#060a0f 0,#060a0f 333px,#07121a 500px,#081822 667px,#081c27 100%) #060a0f}
+.hd{position:relative;height:108px;flex:none}
+.hd .ib{position:absolute;top:64px;width:44px;height:44px;border:0;background:transparent;display:grid;place-items:center;padding:0}
+.hd .bk{left:7px}.hd .sr{left:303px}.hd .mr{left:341px}
+.hd .tt{position:absolute;left:52px;top:75px;margin:0;font:600 16.3px/22px var(--sans);letter-spacing:-.01em}
+.mono{font-family:var(--mono)}
+.ft{margin:3px 20px 0;font:500 16.5px/22px var(--sans);letter-spacing:-.005em}
+.chart{position:relative;height:186px;margin-top:11px}
+.chart svg{position:absolute;left:0;top:0;overflow:visible}
+.chart .ln{filter:drop-shadow(0 0 2.5px rgba(124,207,94,.55))}
+.rng{display:flex;justify-content:center;height:32px;margin-top:11.6px}
+.rng button{width:42.3px;height:32px;border:0;background:transparent;padding:0;font:500 15.5px/32px var(--sans);color:var(--g2)}
+.rng button[aria-pressed=true]{color:var(--w);font-weight:600}
+.alert{margin:12px 20px 0;display:grid;gap:10px}
+.alert .toast{align-items:center}
+.alert .toast button{margin-left:auto;flex:none;height:30px;padding:0 12px;border-radius:15px;border:0;background:var(--w);color:#05080b;font:600 13.5px var(--sans)}
+.rl{margin:4px 20px 0;font:600 14.7px/20px var(--sans);color:var(--g3)}
+.rl b{font:400 14.3px var(--mono);color:var(--grn);margin-right:8px}
+.rl b.w{color:var(--w)}
+.sh2{font:600 14.8px/20px var(--sans);margin:0}
+.lbl{font:400 12.5px/17px var(--sans);color:var(--g2)}
+.g{color:var(--grn)}.r{color:var(--red)}.w{color:var(--w)}.g1{color:var(--g1)}.g2{color:var(--g2)}
+.sum{margin:23.7px 17.3px 0;height:55.6px;border-radius:18px;border:.5px solid #1e2a31;background:#051119;display:grid;grid-template-columns:repeat(3,1fr);align-items:center;text-align:center}
+.sum b{display:block;font:400 14.6px/18px var(--mono);margin-top:1px}
+.sum span{display:block;font:400 12.6px/17px var(--sans);color:var(--g1);margin-top:1.3px}
+.scc{margin:18.7px 17.3px 0;height:67.3px;border-radius:24px;border:.5px solid #36434a;background:#1b2932;display:flex;align-items:center;justify-content:space-between;padding:0 17px 0 18px}
+.scc .a{font:600 14.9px/19px var(--sans)}.scc .b{font:400 12.9px/18px var(--sans);color:var(--g1);margin-top:7.3px}
+.scc i{display:grid;place-items:center;height:34.7px;padding:0 13px;border-radius:18px;background:var(--w);color:#05080b;font:600 15.5px var(--sans);font-style:normal}
+.sec{margin:0 17.7px;display:flex;align-items:center;justify-content:space-between}
+.coll{display:flex;gap:21px;margin:13px 0 0;padding:0 17.7px;overflow-x:auto;scrollbar-width:none}
+.coll div{flex:none;width:50px;display:grid;justify-items:center;text-align:center;font:500 9.9px/12px var(--sans);color:var(--g1);gap:9px}
+.coll div:first-child{width:59px}.coll div:last-child{width:70px}
+.coll i{display:grid;place-items:center;width:50px;height:50px;border-radius:18px;background:#040c12;border:.5px solid #12181d}
+.coll svg{width:38px;height:38px}
+.fhd{margin:19.9px 18px 19.7px;display:flex;justify-content:space-between;align-items:center;font:400 12.5px var(--sans);color:var(--g1)}
+
+.frow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 18px;padding:14.5px 0;border-bottom:1px solid #1c2024;width:calc(100% - 36px);text-align:left;background:transparent;border-top:0;border-left:0;border-right:0}
+.frow .n{font:600 14.9px/20px var(--sans)}
+.frow .s{font:400 12.5px/17px var(--sans);color:var(--g2);margin-top:3px}
+.frow .v{font:400 14.3px var(--mono);color:var(--grn);white-space:nowrap;flex:none}
+.tag{font:600 12px/1 var(--sans);padding:6px 9px;border-radius:8px;background:#242c32;color:var(--g1);white-space:nowrap;flex:none}
+.tag.r{background:#3d1616;color:#ff9b9b}.tag.a{background:#33290f;color:#f0c75e}
+.stats{display:grid;grid-template-columns:1fr 1fr;row-gap:19px;margin:25.1px 20px 0}
+.stats b.t{font:600 14px/19px var(--sans)}
+.stats span{display:block;font:400 12.4px/17px var(--sans);color:var(--g2)}
+.stats b{display:block;font:400 13.8px/19px var(--mono);margin-top:5px}
+.blk{margin:26px 20px 0}
+.rw{display:flex;justify-content:space-between;align-items:center;gap:12px;height:44px;font:400 13.9px var(--sans)}
+.rw>span:first-child{color:var(--g1)}
+.rw>span:last-child{font-weight:600;text-align:right}
+.rw.sep{border-top:1px solid #1f2326}
+.box{border-radius:20px;border:1px solid #181c20;background:#04080c;padding:4px 17px}
+.meter{display:flex;gap:6px;margin:10px 0 8px}
+.meter i{flex:1;height:4px;border-radius:2px;background:#242c32}
+.meter i.f{background:#f0c75e}.meter.m2 i.f{background:var(--red)}
+.proto{display:block;width:calc(100% - 40px);margin:24px 20px 0;min-height:46px;border-radius:14px;border:1px dashed #4d5761;background:transparent;color:var(--g1);font:500 14px var(--sans)}
+.proto::before{content:"Prototype · ";color:var(--g2)}
+.bar{position:absolute;left:0;right:0;bottom:0;height:109.3px;border-top:1px solid #24323a;background:radial-gradient(56% 120px at 50% 100%,rgba(22,60,48,.5),transparent),#06161e;z-index:4}
+.bar .b2,.bar .b1{position:absolute;top:13px;height:48.7px;border-radius:25px;border:0;font:600 16.2px var(--sans)}
+.bar .b2{left:17.3px;width:172.4px;background:var(--p2)}
+.bar .b1{left:203px;width:172.7px;background:var(--w);color:#05080b}
+.bar.one .b1{left:19.3px;width:354px}
+.b1[disabled]{background:#2a3036;color:#6b747c;cursor:not-allowed}
+.btn1,.btn2,.btn3{display:block;width:100%;height:48.7px;border-radius:25px;font:600 16.2px var(--sans);border:0}
+.btn1{background:var(--w);color:#05080b}.btn2{background:var(--p2)}.btn3{background:transparent;border:1px solid #75818e}
+.tbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:5px 20.3px 0 19.3px;height:39px}
+.segd{height:39px;display:flex;border:1px solid var(--line);border-radius:12px;flex:none}
+.segd button{border:0;background:transparent;color:var(--g1);font:500 14.3px var(--sans);padding:0 11px;border-radius:11px;margin:-1px}
+.segd button[aria-pressed=true]{background:var(--p2);color:var(--w);font:600 13.8px var(--sans);box-shadow:inset 0 0 0 1px var(--sel)}
+.minr{font:400 13.4px/20px var(--mono);color:var(--g1);white-space:nowrap;text-align:right}
+.bigv{margin-top:14.9px;text-align:center;font:400 23.1px/30px var(--mono)}
+.bigv .cur{display:inline-block;width:1.5px;height:27px;background:var(--w);vertical-align:-5px;margin-left:2px;animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+.ul{margin:8px auto 0;width:90px;height:1px;background:var(--line)}
+.chips{margin-top:9.3px;display:flex;justify-content:center;gap:9.7px}
+.chips button{width:87.3px;height:26.7px;border-radius:14px;border:1px solid var(--line);background:transparent;color:var(--g1);font:400 12px var(--mono);padding:0}
+.chips button[aria-pressed=true]{border-color:var(--sel);background:#242c32;color:var(--w)}
+.tcard{margin:15.6px 19.3px 0;height:123.7px;border-radius:22px;border:1px solid #181c20;background:#04080c}
+.tr{display:flex;align-items:center;gap:13px;padding:0 17.4px;text-align:left;width:100%;border:0;background:transparent}
+.tr1{height:60.7px}.tr2{height:62px;border-top:1px solid #23282c;margin:0 17.4px;padding:0;width:calc(100% - 34.8px)}
+.tr .t1{font:600 14.8px/18px var(--sans)}.tr .t2{font:500 12px/16px var(--sans);color:var(--g2);margin-top:3px}
+.tr .t3{font:400 12.9px/16px var(--sans);color:var(--g1);margin-top:5px}
+.tr .rt{margin-left:auto;display:flex;align-items:center;gap:8px;font:400 14.3px var(--mono);color:var(--g2);flex:none}
+.sq{width:33.3px;height:33.3px;border-radius:9px;background:#0f171d;display:grid;place-items:center;flex:none}
+.kp{position:absolute;left:19.3px;width:354px;top:463.3px;height:278.4px;border-radius:26px;border:1px solid #191d22;background:#060a0f}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);padding:6px 0}
+.keys button{height:65px;border:0;background:transparent;font:400 22.3px var(--sans);color:var(--w)}
+.keys button:disabled{visibility:hidden}
+.dg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px 2px;padding:14px 10px}
+.dg button{height:42px;border:0;border-radius:12px;background:transparent;font:400 14.8px var(--mono);color:var(--g1)}
+.dg button[aria-pressed=true]{background:#2b3339;color:var(--w)}
+.kp .rows{padding:6px 17px}
+.cta{position:absolute;left:19.3px;width:354px;top:756px;z-index:3}
+.sw{width:46px;height:28px;border-radius:14px;background:#3c454c;position:relative;flex:none;border:0;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#dfe4e8;transition:left .2s}
+.sw[aria-pressed=true]{background:var(--grn)}.sw[aria-pressed=true]::after{left:21px;background:#05080b}
+.ov{position:absolute;inset:0;background:rgba(0,0,0,.42);z-index:5;display:flex;align-items:flex-end}
+.sht{width:100%;background:#000;border-top:1px solid #1f1f1f;border-radius:22px 22px 0 0;padding:0 18px 61px;max-height:calc(100% - 60px);overflow-y:auto;scrollbar-width:none;position:relative}
+.grab{width:38.7px;height:4px;border-radius:2px;background:#1c1c1c;margin:11px auto 0}
+.ring{width:146.7px;height:146.7px;border-radius:50%;border:8px solid var(--w);display:grid;place-items:center;margin:12px auto 0;font:400 28.6px var(--mono);transition:border-color .3s,color .3s}
+.ring.g{border-color:var(--grn);color:var(--grn)}.ring.r{border-color:var(--red);color:var(--red)}.ring.a{border-color:#f0c75e;color:#f0c75e}.ring.n{border-color:#3c454c;color:var(--g1)}
+.amt{text-align:center;font:400 21.5px/28px var(--mono);margin-top:12.3px}
+.stt{text-align:center;font:600 16.4px/22px var(--sans);color:var(--g1);margin:10.4px 0 0}
+.stx{text-align:center;font:400 14.9px/20.7px var(--sans);color:var(--g2);margin:9.3px 8px 0}
+.sht .rows{margin-top:19.4px;border-bottom:1px solid #1f1f1f}
+.sht .toast+.rows{margin-top:8px}
+.ring svg{display:block}
+.sht .rw{height:44px}
+.acts{display:grid;gap:12px;margin-top:13px}
+.lnk{border:0;background:transparent;height:30px;font:600 14.5px var(--sans);color:var(--w);text-decoration:underline dotted;text-underline-offset:5px;text-decoration-color:#76828f}
+.demo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.demo button{height:40px;border-radius:20px;border:1px dashed #4d5761;background:transparent;color:var(--g1);font:500 13.5px var(--sans)}
+.demo::before{content:"Prototype: what happens next?";grid-column:1/-1;font:400 12.5px var(--sans);color:var(--g2);text-align:center}
+.toast{display:flex;gap:10px;align-items:flex-start;border-radius:14px;border:1px solid #9a1a1a;background:#801c1c;padding:11px 14px;font:500 14.6px/19px var(--sans);color:var(--w);text-align:left}
+.toast svg{flex:none;margin-top:-1px}
+.toast.a{background:#3a2e0e;border-color:#6d5617}
+.toast.gn{background:#173320;border-color:#2a5a37}
+.sht .toast{margin-top:16px}
+.ftoast{position:absolute;left:30px;width:331.3px;top:146.7px;z-index:7;animation:dn .25s ease-out}
+@keyframes dn{from{transform:translateY(-10px);opacity:0}}
+.dh{font:600 16px/22px var(--sans);margin:20.8px 0 0}
+.dsub{font:400 13.9px/20px var(--sans);color:var(--g1);margin:8px 0 0}
+.duo{position:absolute;left:18px;right:18px;bottom:61px;display:grid;grid-template-columns:172.4px 172.4px;justify-content:space-between}
+.sht.wd{padding-bottom:128px}
+.menu{position:absolute;right:18px;top:103px;z-index:7;background:#060a0f;border:1px solid #24282c;border-radius:14px;width:207.7px;overflow:hidden;animation:dn .18s ease-out}
+.menu button{display:flex;align-items:center;gap:11px;width:100%;height:42px;padding:0 0 0 10px;border:0;background:transparent;font:600 16.5px var(--sans);text-align:left}
+.menu button+button{border-top:1px solid #1a1f24}
+.menu button.r{color:#ff9b9b}
+.lock{position:absolute;inset:0;padding:64px 12px 24px;background:radial-gradient(90% 55% at 30% 0,#173246 0,transparent 70%),radial-gradient(80% 60% at 90% 100%,#1b2a1c 0,transparent 70%),#05080b;overflow-y:auto;scrollbar-width:none}
+.lt{font:600 80px/1 var(--sans);text-align:center;letter-spacing:-.03em;margin-top:18px}
+.ld{text-align:center;color:#d9dfe4;margin:6px 0 26px;font:500 18px var(--sans)}
+.nt{background:rgba(40,48,56,.78);border-radius:22px;padding:12px 14px;display:grid;gap:8px;text-align:left;margin-bottom:8px}
+.nh{display:flex;align-items:center;gap:8px;font:400 13px var(--sans);color:#bcc5cc}
+.nh b{width:22px;height:22px;border-radius:6px;background:#060a0f;border:1px solid #3a444c;display:grid;place-items:center}
+.nbd{border:0;background:transparent;text-align:left;padding:0;display:grid;gap:2px}
+.nbd strong{font:600 15px/20px var(--sans)}.nbd span{font:400 14px/19px var(--sans);color:#dfe5ea}
+.na{display:flex;gap:8px}
+.na button{flex:1;min-height:38px;border-radius:12px;border:0;background:#46525c;font:600 14px var(--sans)}
+.lc{font:400 12px var(--sans);color:var(--g1);text-align:center;margin:10px 0 0}
+</style>
+<section aria-label="Phone prototype" id="phoneSec">
+<div class="pw" id="pw"><div class="phone" id="phone"><div class="dev" id="dev">
+<div class="isl" aria-hidden="true"></div>
+<div class="sb" aria-hidden="true"><span class="t" id="clock">9:41</span><span class="ic"><svg width="18" height="12" viewBox="0 0 18 12" fill="#f8fafc"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1" opacity=".35"/><rect x="15" y="0" width="3" height="12" rx="1" opacity=".35"/></svg><svg width="17" height="12" viewBox="0 0 17 12" fill="#f8fafc"><path d="M8.5 2.4c2.4 0 4.6.9 6.3 2.5l1.3-1.3A10.6 10.6 0 0 0 8.5.6C5.6.6 2.9 1.8.9 3.6l1.3 1.3a8.9 8.9 0 0 1 6.3-2.5Zm0 3.6c1.4 0 2.7.5 3.7 1.4l1.3-1.3a7.1 7.1 0 0 0-10 0l1.3 1.3c1-.9 2.3-1.4 3.7-1.4Zm0 3.5c.5 0 .9.2 1.2.5L8.5 11.2 7.3 10c.3-.3.7-.5 1.2-.5Z"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="4" fill="#f8fafc"/><rect x="24.5" y="4" width="2" height="5" rx="1" fill="#f8fafc" opacity=".45"/><text x="12" y="10" text-anchor="middle" font-family="Inter,sans-serif" font-weight="700" font-size="9.5" fill="#05080b">65</text></svg></span></div>
+<div class="scr" id="scr"></div><div id="fx"></div><div id="layer"></div><div class="hi" aria-hidden="true"></div>
+</div></div></div>
+</section>
+<style>
+.notes{display:grid;gap:16px}
+.stage{display:inline-block;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;margin-bottom:8px}
+.st-prevent{background:#0f2a2a;color:#7ee3d6}.st-recover{background:#2d250f;color:#f0c75e}.st-retain{background:#2e1620;color:#ff9fbe}.st-happy{background:#14271a;color:var(--grn)}
+.notes h2{font-size:20px;line-height:1.2;margin:0 0 8px}
+.notes ul{margin:0;padding-left:18px;display:grid;gap:6px;color:#d5dde3}
+.map{display:flex;flex-wrap:wrap;gap:8px}
+.map button{min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--g1);font-size:14px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px}
+.kpi div{background:#111a21;border-radius:14px;padding:10px 12px}
+.kpi b{display:block;font-size:14px}.kpi span{font-size:13px;color:var(--g1)}
+@media (max-width:1120px){.wrap{grid-template-columns:413px minmax(0,1fr)}#phoneSec{grid-row:1/span 2;grid-column:1}#sim{grid-column:2}.notes{grid-column:2}}
+@media (max-width:780px){.wrap{grid-template-columns:minmax(0,1fr);gap:20px}#phoneSec,#sim,.notes{grid-column:1;grid-row:auto}#phoneSec{order:-1;display:flex;justify-content:center}}
+body.bare .top,body.bare .side,body.bare .notes,body.bare .hi,body.bare .isl{display:none}
+body.bare .wrap{display:block;padding:0;max-width:none}
+body.bare .pw{width:393px;height:852px}
+body.bare .phone{padding:0;border-radius:0;box-shadow:none;width:393px;height:852px}
+body.bare .dev{border-radius:0}
+</style>
+<aside class="notes" aria-label="Case-study notes">
+<div class="side" id="why"></div>
+<div class="side"><h2>Jump to</h2><div class="map" id="map">
+<button type="button" data-jump="lock">Reminder</button>
+<button type="button" data-jump="mfhome">MF home</button>
+<button type="button" data-jump="sip">SIP details</button>
+<button type="button" data-jump="debit">Debit day</button>
+<button type="button" data-jump="retain">Retain options</button>
+<button type="button" data-jump="stopped">SIP stopped</button>
+</div></div>
+<div class="side"><h2>How it's measured</h2><div class="kpi">
+<div><b>North star</b><span>Share of due instalments that get invested, first try or retry</span></div>
+<div><b>Guardrail</b><span>SIP stop rate, by cohort, monthly</span></div>
+<div><b>Guardrail</b><span>Notification opt-outs, daily alert</span></div>
+</div><p class="hint">Each is compared against a 5–10% holdout on the current flow. A phase ships wider only when the success rate rises and both guardrails hold flat.</p></div>
+</aside>
+</main>
+<script>
+{
+const AMT=5000,BAL=12000,LIMIT=15000,NAV=96.86;
+const FUND='Parag Parikh Flexi Cap Fund(G)-Direct Plan',FT='Parag Parikh Flexi Cap Fund(G)-<br>Direct Plan',SHORT='Parag Parikh Flexi Cap',BANK='HDFC Bank ••4821';
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dt=(y,m,d)=>{const x=new Date(y,m,d);return `${WD[x.getDay()]}, ${d} ${MO[m]}`};
+const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const r100=n=>inr(Math.round(n/100)*100);
+const fv=(a,k)=>a*Math.pow(1.01,120-k);
+const ord=d=>d+(d===1||d===21?'st':d===2||d===22?'nd':d===3||d===23?'rd':'th');
+const NAVS=(()=>{let s=35;const rnd=()=>(s=(s*16807)%2147483647)/2147483647,o=[];let lp=0;
+for(let d=new Date(2026,3,15);d<=new Date(2026,11,10);d.setDate(d.getDate()+1)){const u=rnd(),v=rnd();lp+=.0006+.008*Math.sqrt(-2*Math.log(u||1e-9))*Math.cos(2*Math.PI*v);o.push([new Date(d),lp])}
+const k=Math.log(NAV)-lp;return o.map(([d,l])=>[d,Math.exp(l+k)])})();
+const path=()=>{const miss=new Set();if(S.prior>=1)miss.add(10);if(S.prior>=2)miss.add(9);let u=0,inv=0;
+return NAVS.map(([d,n])=>{if(d.getDate()===15&&!miss.has(d.getMonth())){u+=AMT/n;inv+=AMT}return [d,u*n,inv]})};
+const port=()=>{const p=path(),l=p[p.length-1];return {cur:l[1],inv:l[2],ret:(l[1]/l[2]-1)*100}};
+const pct=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2)+'%';
+const S={screen:'lock',sim:'success',prior:0,moved:false,fixed:false,raised:false,ctx:'pre',tab:'lower',via:'add',low:2000,keep:false,pause:2,day:20,sheet:null,menu:false,stack:[],done:null,prevented:null,rng:'all'};
+const scr=document.getElementById('scr'),layer=document.getElementById('layer'),fx=document.getElementById('fx');
+let timer=null,apv=null;window.__apMs=3000;
+const I={
+back:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 5 8.5 12l7 7"/></svg>',
+x:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5.5 5.5l13 13M18.5 5.5l-13 13"/></svg>',
+search:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7.6"/><path d="m16.6 16.6 4.4 4.4"/></svg>',
+more:'<svg width="24" height="24" viewBox="0 0 24 24" fill="#f8fafc" aria-hidden="true"><circle cx="12" cy="4.6" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19.4" r="1.9"/></svg>',
+warn:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f97070" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.4v.2" stroke-linecap="round"/></svg>',
+info:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f0c75e" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v.3M12 11v6"/></svg>',
+ok:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#95dc7a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11"/></svg>',
+cal:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#76828f" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+chev:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ba6b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
+upi:'<svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M5 2 15 13 5 24z" fill="#fe7b08"/><path d="M10 2 20 13 10 24z" fill="#16a34a" opacity=".95"/></svg>',
+trend:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ba6b0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 9 11l4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+bag:'<svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="#f8fafc" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M11 9c-4 3-6 8-6 12 0 4 3 6 8 6s8-2 8-6c0-4-2-9-6-12"/><path d="M11 9h4l1.5-3-2-1-1.5 1-1.5-1-2 1z"/><circle cx="23" cy="22" r="5"/><path d="M21.5 20h3M21.5 22h3M23 22l-1.5 2.5"/></svg>',
+pig:'<svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="#f8fafc" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M5 16c0-5 4-8 10-8 4 0 7 1 8 3l3-1-1 4c1 1 1 2 1 3l2 1v3l-3 1c-1 2-2 3-4 4l-1 3h-3l-1-2h-4l-1 2H8l-1-4c-1-2-2-4-2-6z"/><circle cx="24" cy="21" r="4.5"/><circle cx="21" cy="14" r=".8" fill="#f8fafc"/></svg>',
+bldg:'<svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="#f8fafc" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M12 28V10l4-6 4 6v18M9 28h14M14 14h4M14 18h4M14 22h4"/><circle cx="23.5" cy="24" r="4"/></svg>',
+shop:'<svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="#f8fafc" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M5 12 16 6l11 6-11 6zM5 12v10l11 6V18M27 12v4"/><circle cx="24" cy="23" r="4.5"/><path d="M10 20v3M13 21.5v3"/></svg>',
+cash:'<svg width="34" height="30" viewBox="0 0 34 32" fill="none" stroke="#f8fafc" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M4 16 20 8l11 5-16 8zM4 16v3l11 5 16-8v-3M4 19v3l11 5 16-8v-3"/><path d="M14 14l5-2.5 3 1.3-5 2.5z"/></svg>'};
+const ib=(cls,a,label,icon,dis)=>`<button class="ib ${cls}" ${a?`data-a="${a}"`:''} aria-label="${label}" ${dis?'disabled':''}>${icon}</button>`;
+const hd=(title,o={})=>`<div class="hd">${ib('bk','back',o.x?'Close':'Back',o.x?I.x:I.back)}${title?`<h1 class="tt">${title}</h1>`:''}${o.search?ib('sr','','Search',I.search,true):''}${ib('mr',o.menu?'menu':'',o.menu?'More options':'More',I.more,!o.menu)}</div>`;
+const nice=r=>{const e=Math.pow(10,Math.floor(Math.log10(r))),f=r/e;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*e};
+const kf=v=>(v>=1000?(v/1000).toFixed(v%1000?1:0).replace(/\.0$/,'')+'K':String(v));
+const RNG=[['1m','1M',30],['3m','3M',91],['6m','6M',182],['all','All',1e9]];
+const chart=()=>{const all=path(),days=RNG.find(r=>r[0]===S.rng)[2],p=all.slice(Math.max(0,all.length-1-days));
+const vs=p.map(q=>q[1]).concat(p.map(q=>q[2])),mn=Math.min(...vs),mx=Math.max(...vs),st=nice((mx-mn)/3||1000),lo=Math.floor(mn/st)*st,hi=lo+3*st>=mx?lo+3*st:Math.ceil(mx/st)*st;
+const W=365.7,T=13.7,B=169.7,X=i=>i/(p.length-1)*W,Y=v=>B-(v-lo)/(hi-lo)*(B-T);
+const ln=p.map((q,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(q[1]).toFixed(1)}`).join(''),iv=p.map((q,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(q[2]).toFixed(1)}`).join('');
+const n=Math.round((hi-lo)/st),gl=Array.from({length:n+1},(_,j)=>{const v=hi-j*st,y=T+j*(B-T)/n;return `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#14181d" stroke-width=".67"/><text x="371.7" y="${y+4}" fill="#4e5860" font-family="JetBrains Mono,monospace" font-size="11">${kf(v)}</text>`}).join('');
+const fmt=d=>days>=91?`${MO[d.getMonth()]}'${String(d.getFullYear()).slice(2)}`:`${d.getDate()} ${MO[d.getMonth()]}`;
+const xl=[0,1/3,2/3,1].map((f,j)=>{const i=Math.round(f*(p.length-1));return `<text x="${j===0?0:j===3?W:X(i)}" y="184.3" text-anchor="${j===0?'start':j===3?'end':'middle'}" fill="#4e5860" font-family="Inter,sans-serif" font-size="11">${fmt(p[i][0])}</text>`}).join('');
+const ly=Y(p[p.length-1][1]);
+return `<div class="chart" role="img" aria-label="Value of your SIP against the amount invested"><svg width="393" height="186" viewBox="0 0 393 186" aria-hidden="true"><defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ccf5e" stop-opacity=".09"/><stop offset="1" stop-color="#7ccf5e" stop-opacity="0"/></linearGradient></defs>${gl}<path d="${ln}L${W} ${B}L0 ${B}Z" fill="url(#gf)"/><path d="${iv}" fill="none" stroke="#56616b" stroke-width="1.2" stroke-dasharray="3 3"/><path class="ln" d="${ln}" fill="none" stroke="#7ccf5e" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${W}" cy="${ly}" r="6.5" fill="#0d1a12"/><circle cx="${W}" cy="${ly}" r="4.3" fill="#7ccf5e"/>${xl}</svg></div>
+<div class="rng" role="group" aria-label="Chart range">${RNG.map(([k,l])=>`<button data-a="rng" data-v="${k}" aria-pressed="${S.rng===k}">${l}</button>`).join('')}</div>`};
+const toast=(k,t)=>`<div class="toast ${k}">${k==='gn'?I.ok:k==='a'?I.info:I.warn}<span>${t}</span></div>`;
+const miss=()=>S.prior+1;
+const alertT=(t,v,l)=>`<div class="alert"><div class="toast">${I.warn}<span style="flex:1">${t}</span><button data-a="sheet" data-v="${v}">${l}</button></div></div>`;
+const meter=n=>`<div class="meter ${n>=2?'m2':''}" aria-hidden="true">${[0,1,2].map(i=>`<i class="${i<n?'f':''}"></i>`).join('')}</div>`;
+const missCopy=n=>n===0?'No misses. You are on track.':n===1?'1 of 3 missed. Your SIP is still active.':n===2?'2 of 3 missed. One more and this SIP stops.':'3 of 3 missed. The fund house stops this SIP.';
+const lowLim=()=>S.sim==='limit'&&!S.raised;
+const revk=()=>S.sim==='mandate'&&!S.fixed;
+const issue=()=>revk()||lowLim();
+const NOTES={
+lock:['prevent','The app reminds before the bank does',['Sent 3 days before the debit, ahead of the bank\'s 24-hour alert, so there is time to act.','Skip is one tap from the notification: nothing is debited, no bounce fee, no strike.','Only the app can see idle cash in the trading balance, so it can suggest moving it to the bank.']],
+mfhome:['prevent','SIPs get a home on the Mutual Funds screen',['A "Your SIPs" list sits under the Screener card, in the same row style as Popular Funds; the summary card now shows real SIP totals.','Each SIP shows its next debit, or an Action needed / missed tag before anything fails.']],
+sip:['prevent','The SIP shows its own health',['Built on the fund page: title, return line, a value chart with range tabs (dashed line = amount invested), the stat grid and the same two-button bar.','Mandate health check before the debit: revoked or expired mandate, limit below the SIP, changed bank.','The miss count is always visible, so a miss is never a surprise. Stop SIP lives in the ⋮ menu, like Send feedback.']],
+ok:['happy','A clean debit day',['Uses the app\'s payment-processing sheet: ring, amount, grey status line, label/value rows and one button, all on one screen.','If a miss came before, the count visibly resets to 0.']],
+saved:['recover','A retry saved the real instalment',['A successful retry is the instalment itself, so the month is not counted as missed.']],
+low:['recover','Low balance: reason first, then the fix',['The reason sits in the app\'s red warning toast.','UPI AutoPay gets 1 attempt plus up to 3 retries, outside peak hours; the user is told before each.','Not a miss until every retry fails. Moving money from the trading balance is the fix only this app can offer.']],
+retry:['recover','Retry scheduled',['The user knows exactly when the next attempt runs and that they will be told first.']],
+exhausted:['recover','Retries used up',['Invest now makes up the money as a one-time purchase.','The copy is honest: the month still counts as missed.']],
+mandate:['recover','Revoked mandate: no point retrying',['A revoked mandate cannot be charged, so the one fix is setting it up again, in one tap.','Then offer to invest this month\'s amount as a one-time purchase.']],
+limitf:['recover','Limit too low: one tap to raise it',['The reason names both numbers, the limit and the SIP, so the fix is obvious.','Raising the limit sends one UPI request; once approved, the 2:00 PM retry runs as normal.']],
+bankerr:['recover','Bank-side error: no action needed',['The user is told it is not their fault and not a miss.','The app retries on its own and only messages again if the retry fails too.']],
+mandateok:['recover','Mandate back on',['Future instalments are covered; this month can be made up now or skipped.']],
+invested:['recover','Money made up',['Units bought today at today\'s NAV; the miss still counts, and the copy says so.']],
+retain:['retain','Options first, cost second',['Built on the order screen: segmented tabs like SIP | One-time, big figure, chips, a card, the keypad and the white button.','Chips set the amount, rather than adding to it; below ₹100 or at ₹5,000 and above, the hint turns red and the button is disabled.','Lowering is temporary by default. The Date tab reuses the app\'s SIP date grid. Each tab shows its 10-year cost; tap it to compare all options.']],
+done:['retain','Confirmed in plain words',['Every change says exactly what happens next and when.']],
+stopped:['retain','Even a stopped SIP gets a way back',['Units already bought stay invested.','Restart is prefilled with the same fund, amount and date.']]};
+const T={};
+const notif=(t,b,acts)=>`<div class="nt"><div class="nh"><b><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.6" aria-hidden="true"><path d="M5 19V5l14 14V5"/></svg></b>Nubra · now</div><button class="nbd" data-a="open"><strong>${t}</strong><span>${b}</span></button><div class="na">${acts.map(([l,a,v])=>`<button data-a="${a}" data-v="${v}">${l}</button>`).join('')}</div></div>`;
+T.lock=()=>`<div class="lock"><div class="lt">9:41</div><div class="ld">Saturday, 12 December</div>
+${lowLim()?notif('Action needed before Tue, 15 Dec',`Your AutoPay limit is ₹3,000, below your ${inr(AMT)} SIP. Tuesday's debit will fail. Raise it in one tap.`,[['Raise limit','sheet','limit'],['View SIP','open','']])
+:revk()?notif('Action needed before Tue, 15 Dec',`Your UPI AutoPay for this SIP was turned off. Tuesday's ${inr(AMT)} debit will fail.`,[['Set up again','sheet','mandate'],['View SIP','open','']])
+:notif(`${inr(AMT)} SIP debits on Tue, 15 Dec`,`${SHORT}, from ${BANK}. Short this month? Skip in one tap.`,[['Skip this month','sheet','skip'],['View SIP','open','']])}
+${S.moved?'':notif(`${inr(BAL)} is sitting in your Nubra balance`,`Move ${inr(AMT)} to ${BANK} before Tuesday's SIP?`,[[`Move ${inr(AMT)}`,'sheet','move']])}
+<p class="lc">Also sent by SMS and WhatsApp, with email as a backup.</p></div>`;
+const sipTag=()=>issue()?'<span class="tag r">Action needed</span>':S.prior?`<span class="tag a">${S.prior} of 3 missed</span>`:'<span style="font:400 14.3px var(--mono);color:#f8fafc;white-space:nowrap;flex:none">15 Dec</span>';
+const POP=[['Kotak Silver ETF FoF(G)-Direct Plan','Commodity • FoFs (Domestic) • Growth','+27.15%'],['DSP Credit Risk Fund(G)-Direct Plan','Debt • Credit Risk Fund • Growth','+13.71%'],['HDFC Pharma and Healthcare Fund(G)-Direct Plan','Equity • Sector Funds • Growth','+31.45%']];
+T.mfhome=()=>{const P=port();return `<div class="gt" style="min-height:100%;padding-bottom:40px">${hd('Mutual Funds',{search:true})}
+<div class="sum"><div><b>${inr(P.cur)}</b><span>Current</span></div><div><b>${inr(P.inv)}</b><span>Invested</span></div><div><b class="g">${pct(P.ret).replace('%',' %')}</b><span>% Return</span></div></div>
+<div class="scc"><div><div class="a">Mutual Fund Screener</div><div class="b">Find funds that fit your strategy.</div></div><i>Explore</i></div>
+<div class="sec" style="margin-top:27.7px"><h2 class="sh2">Your SIPs</h2></div>
+<div class="fhd"><span>SIP</span><span style="text-decoration:none;font-weight:400;color:var(--g1);font-size:12.5px">Next debit</span></div>
+<button class="frow" data-a="go" data-v="sip"><div><div class="n">${FT}</div><div class="s">${inr(AMT)} • 15th of every month • UPI AutoPay</div></div>${sipTag()}</button>
+<div class="sec" style="margin-top:31px"><h2 class="sh2">Collections</h2></div>
+<div class="coll" aria-label="Collections (not part of this prototype)">${[['High returns',I.bag],['Tax Saver',I.pig],['Large Cap',I.bldg],['Mid Cap',I.shop],['SIP with ₹100',I.cash]].map(([l,ic])=>`<div><i>${ic}</i>${l}</div>`).join('')}</div>
+<div class="sec" style="margin-top:30px"><h2 class="sh2">Popular Funds</h2></div>
+<div class="fhd" style="margin:20.8px 18px 17.4px"><span>Funds</span><span style="display:flex;align-items:center;gap:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4e5860" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg><span style="color:var(--w);font-weight:600;font-size:13px;text-decoration:underline dotted;text-underline-offset:4px">3Y CAGR</span></span></div>
+${POP.map(([n,s,v])=>`<div class="frow"><div><div class="n">${n}</div><div class="s">${s}</div></div><span class="v">${v}</span></div>`).join('')}</div>`};
+const hist=()=>[['15 Nov',S.prior>=1],['15 Oct',S.prior>=2],['15 Sep',false],['15 Aug',false]].map(([d,x])=>`<div class="frow" style="margin:0;width:100%"><div><div class="n mono" style="font-weight:400;font-size:14.3px">${d}</div><div class="s">UPI AutoPay</div></div><div style="text-align:right"><div class="mono" style="font-size:14.3px">${inr(AMT)}</div><div class="s ${x?'r':'g'}" style="margin-top:3px">${x?'Missed: low balance':'Invested'}</div></div></div>`).join('');
+T.sip=()=>{const rv=revk(),ll=lowLim(),bad=rv||ll,P=port(),paid=Math.round(P.inv/AMT);return `<div class="gb" style="min-height:100%;padding-bottom:130px">${hd('',{search:true,menu:true})}
+<h1 class="ft">${FT}</h1>
+<p class="rl"><b>${pct(P.ret)}</b>returns on your SIP</p>
+${rv?alertT("AutoPay was turned off in your UPI app. Tuesday's debit will fail.",'mandate','Fix'):''}${ll?alertT(`Your AutoPay limit is below ${inr(AMT)}. Tuesday's debit will fail.`,'limit','Raise'):''}
+${chart()}
+<div class="stats"><div><span>SIP amount</span><b>${inr(AMT)}</b></div><div><span>Next debit</span><b class="t">Tue, 15 Dec</b></div>
+<div><span>Invested</span><b>${inr(P.inv)}</b></div><div><span>Current value</span><b>${inr(P.cur)}</b></div>
+<div><span>Paid by</span><b class="t">UPI AutoPay</b></div><div><span>Instalments paid</span><b>${paid}</b></div>
+<div><span>Started</span><b class="t">15 Apr 2026</b></div><div><span>Missed in a row</span><b style="color:${S.prior>=2?'#f97070':S.prior?'#f0c75e':'#f8fafc'}">${S.prior} of 3</b></div></div>
+<div class="blk" style="margin-top:34px"><div class="sec" style="margin:0"><h2 class="sh2">AutoPay health</h2>${bad?'<span class="tag r">Action needed</span>':'<span class="tag" style="color:#95dc7a;background:#16281c">Healthy</span>'}</div>
+<div class="box" style="margin-top:12px"><div class="rows">
+<div class="rw"><span>Mandate</span><span class="${rv?'r':''}">${rv?'Revoked':'Active'}</span></div>
+<div class="rw sep"><span>Valid till</span><span class="mono" style="font-weight:400">Mar 2031</span></div>
+<div class="rw sep"><span>Limit</span><span class="mono ${ll?'r':''}" style="font-weight:400">${ll?'₹3,000 < '+inr(AMT):(S.sim==='limit'?inr(AMT):inr(LIMIT))+' ≥ '+inr(AMT)}</span></div>
+<div class="rw sep"><span>Bank</span><span>${BANK} · primary</span></div></div></div>
+${rv?`<button class="btn1" style="margin-top:12px" data-a="sheet" data-v="mandate">Set up AutoPay again</button>`:''}
+${ll?`<button class="btn1" style="margin-top:12px" data-a="sheet" data-v="limit">Raise limit to ${inr(AMT)}</button>`:''}</div>
+<div class="blk"><h2 class="sh2">Nubra balance</h2><div class="box" style="margin-top:12px;padding:14px 17px">${S.moved?`<div class="rw" style="height:auto"><span>Sent to bank</span><span class="g">✓ ${inr(AMT)}</span></div><div class="lbl" style="margin-top:6px">Arrives by Mon, 14 Dec, before Tuesday's debit.</div>`:`<div class="rw" style="height:auto"><span>Withdrawable</span><span class="mono" style="font-weight:400;font-size:14.6px">${inr(BAL)}</span></div><div class="lbl" style="margin:6px 0 12px">Margin for open positions is never touched.</div><button class="btn2" data-a="sheet" data-v="move" style="height:42px;font-size:15px">Move ${inr(AMT)} to bank</button>`}</div></div>
+<div class="blk"><h2 class="sh2">Missed in a row</h2>${meter(S.prior)}<div class="lbl" style="font-size:13.9px;color:${S.prior?'#f0c75e':'var(--g1)'}">${missCopy(S.prior)}</div></div>
+<div class="blk"><h2 class="sh2">Instalments</h2>${hist()}</div>
+<button class="proto" data-a="debit">Run debit day · Tue, 15 Dec</button></div>
+`};
+const BAR='<div class="bar"><button class="b2" data-a="sheet" data-v="skip">Skip this month</button><button class="b1" data-a="retain" data-v="pre">Manage SIP</button></div>';
+const pre=()=>S.ctx==='pre';
+const resume=n=>pre()?[[2027,0],[2027,1],[2027,2]][n-1]:[[2027,1],[2027,2],[2027,3]][n-1];
+const nextDay=d=>pre()?(d>15?[2026,11,d]:[2027,0,d]):[2027,0,d];
+const lowWhen=()=>pre()?['15 Dec','15 Jan']:['15 Jan','15 Feb'];
+const pauseCost=()=>{let p=0;for(let k=0;k<S.pause;k++)p+=fv(AMT,k);return p};
+const costOf=t=>t==='lower'?fv(Math.max(AMT-S.low,0),0):t==='skip'?fv(AMT,0):t==='pause'?pauseCost():(pre()&&nextDay(S.day)[0]===2027?fv(AMT,0):0);
+const lowOK=()=>S.low>=100&&S.low<AMT;
+const TABS=()=>pre()?[['lower','Lower'],['skip','Skip'],['pause','Pause'],['date','Date']]:[['lower','Lower'],['pause','Pause'],['date','Date']];
+const cta=()=>({lower:['dolow',`Lower to ${inr(S.low)}`],skip:['doskip','Skip December'],pause:['dopause',`Pause ${S.pause} month${S.pause>1?'s':''}`],date:['dodate',`Move to the ${ord(S.day)}`]})[S.tab];
+const costRow=()=>{const v=costOf(S.tab);return `<button class="tr tr2" data-a="sheet" data-v="compare"><span class="sq">${I.trend}</span><span style="text-align:left"><div class="t1">10-year cost</div><div class="t3">Illustration at 12% a year</div></span><span class="rt"><span style="color:${v?'#f0c75e':'#95dc7a'}">${v?'−'+r100(v):'₹0'}</span>${I.chev}</span></button>`};
+const tabTop=()=>{const lw=lowWhen(),rs=resume(S.pause),nd=nextDay(S.day);switch(S.tab){
+case 'lower':return {big:`${inr(S.low)}<span class="cur"></span>`,chips:[1000,2000,3000].map(v=>`<button data-a="low" data-v="${v}" aria-pressed="${S.low===v}">${inr(v)}</button>`).join(''),
+row:`<div class="tr tr1"><span style="text-align:left"><div class="t1">${S.keep?'Every month':'This month only'}</div><div class="t2">${S.keep?`${inr(S.low)} from ${lw[0]}`:`${inr(S.low)} on ${lw[0]}, ${inr(AMT)} from ${lw[1]}`}</div></span><span class="rt"><button class="sw" data-a="keep" aria-pressed="${S.keep}" aria-label="Keep the lower amount every month"></button></span></div>`};
+case 'skip':return {big:'15 Dec',chips:'<button aria-pressed="true" style="width:auto;padding:0 14px">Skip 1 month</button>',row:`<div class="tr tr1"><span style="text-align:left"><div class="t1">Nothing debited on 15 Dec</div><div class="t2">No bounce fee. Your SIP stays active.</div></span><span class="rt">1 of 2</span></div>`};
+case 'pause':return {big:`${S.pause} month${S.pause>1?'s':''}`,chips:[1,2,3].map(v=>`<button data-a="pn" data-v="${v}" aria-pressed="${S.pause===v}">${v} month${v>1?'s':''}</button>`).join(''),row:`<div class="tr tr1"><span style="text-align:left"><div class="t1">Resumes ${dt(rs[0],rs[1],15)}</div><div class="t2">We'll remind you on ${dt(rs[0],rs[1],8)}</div></span><span class="rt">${I.cal}</span></div>`};
+case 'date':return {big:ord(S.day),chips:[1,5,10].map(v=>`<button data-a="nd" data-v="${v}" aria-pressed="${S.day===v}">${ord(v)}</button>`).join(''),row:`<div class="tr tr1"><span style="text-align:left"><div class="t1">Monthly SIP date</div><div class="t2">Next debit ${dt(...nd)}${pre()&&nd[0]===2027?', nothing this month':''}</div></span><span class="rt">${ord(S.day)} ${I.cal}</span></div>`}}};
+const tabBox=()=>{switch(S.tab){
+case 'lower':return `<div class="keys">${['1','2','3','4','5','6','7','8','9','','0','⌫'].map(k=>k?`<button data-a="key" data-v="${k}" aria-label="${k==='⌫'?'Delete':k}">${k==='⌫'?'<svg width="26" height="19" viewBox="0 0 30 22" fill="none" stroke="#f8fafc" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M9 2h17a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9L1.5 11z"/><path d="m14 7 8 8m0-8-8 8" stroke-linecap="round"/></svg>':k}</button>`:'<button disabled aria-hidden="true"></button>').join('')}</div>`;
+case 'skip':return `<div class="rows"><div class="rw"><span>Debit on 15 Dec</span><span>None</span></div><div class="rw sep"><span>Bounce fee</span><span class="g">None</span></div><div class="rw sep"><span>Your SIP</span><span class="g">Stays active</span></div><div class="rw sep"><span>Skips in a row</span><span class="mono" style="font-weight:400">1 of 2</span></div><div class="rw sep"><span>Next debit</span><span class="mono" style="font-weight:400">Fri, 15 Jan</span></div><div class="lbl" style="padding-top:4px">Skip works up to 2 months in a row.</div></div>`;
+case 'pause':{const rs=resume(S.pause);return `<div class="rows"><div class="rw"><span>Paused months</span><span class="mono" style="font-weight:400">${S.pause}</span></div><div class="rw sep"><span>Resumes</span><span class="mono" style="font-weight:400">${dt(rs[0],rs[1],15)}</span></div><div class="rw sep"><span>Reminder</span><span class="mono" style="font-weight:400">${dt(rs[0],rs[1],8)}</span></div><div class="rw sep"><span>Units you hold</span><span>Stay invested</span></div><div class="rw sep"><span>Bounce fee</span><span class="g">None</span></div></div>`}
+case 'date':return `<div class="dh" style="margin:14px 0 0 17px">Choose SIP date</div><div class="dg" style="padding-top:6px">${Array.from({length:28},(_,i)=>i+1).map(v=>`<button data-a="nd" data-v="${v}" aria-pressed="${S.day===v}">${v}</button>`).join('')}</div>`}};
+T.retain=()=>{if(!pre()&&S.tab==='skip')S.tab='lower';const t=tabTop(),[ca,cl]=cta(),n=Math.min(miss(),3),bad=S.tab==='lower'&&!lowOK();
+const right=bad?`<span class="r">${S.low<100?'Minimum: ₹100':'Below '+inr(AMT)}</span>`:pre()?`${S.tab==='lower'?'Minimum: ₹100':'This month'}`:`<span style="color:${n>=2?'#f97070':'#f0c75e'}">${n} of 3 missed</span>`;
+return `<div class="gb" style="position:absolute;inset:0">${hd('',{x:true,menu:true})}
+<h1 class="ft">${FT}</h1><p class="rl"><b class="w">${inr(AMT)}</b>SIP • 15th of every month</p>
+<div class="tbar"><div class="segd" role="group" aria-label="Options">${TABS().map(([k,l])=>`<button data-a="tab" data-v="${k}" aria-pressed="${S.tab===k}">${l}</button>`).join('')}</div>
+<div class="minr">${right}</div></div>
+<div class="bigv">${t.big}</div><div class="ul"></div>
+<div class="chips">${t.chips}</div>
+<div class="tcard">${t.row}${costRow()}</div>
+<div class="kp">${tabBox()}</div>
+<div class="cta"><button class="btn1" data-a="${ca}" ${bad?'disabled style="background:#2a3036;color:#6b747c"':''}>${cl}</button></div></div>`};
+const RI={'✓':'<svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>','!':'<svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v9M12 19v.3"/></svg>','×':'<svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>','↻':'<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>','Ⅱ':'<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>','■':'<svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'};
+const sheetHead=(ring,rt,amount,title,sub)=>`<div class="grab"></div><div class="ring ${ring}" aria-hidden="true">${RI[rt]||rt}</div>${amount?`<div class="amt">${amount}</div>`:''}<h1 class="stt">${title}</h1>${sub?`<p class="stx">${sub}</p>`:''}`;
+const rows=r=>`<div class="rows">${r.map(([a,b],i)=>`<div class="rw ${i?'':''}"><span>${a}</span><span>${b}</span></div>`).join('')}</div>`;
+const missToast=n=>`<div class="toast ${n>=2?'':'a'}">${n>=2?I.warn:I.info}<span style="flex:1">${missCopy(n)}${meter(n)}</span></div>`;
+const mrow=(a,b,c)=>[a,`<span class="mono" style="font-weight:400${c?';color:'+c:''}">${b}</span>`];
+const okRows=when=>rows([['Fund',SHORT],['Investment type','SIP'],mrow('NAV',`₹${NAV} · ${when}`),mrow('Units',`${(AMT/NAV).toFixed(2)} · Thu, 17 Dec`)]);
+const close=(l='Close')=>`<div class="acts"><button class="btn3" data-a="go" data-v="sip">${l}</button></div>`;
+const later=`<div style="text-align:center;margin-top:6px"><button class="lnk" data-a="retain" data-v="post">Can't invest this month?</button></div>`;
+const ifFail=n=>n>=3?mrow('If all retries fail','SIP stops · 3 of 3','#f97070'):mrow('If all retries fail',`Miss ${n} of 3`,n>=2?'#f97070':'#f0c75e');
+const O={};
+O.ok=()=>`${sheetHead('g','✓',inr(AMT)+'.00','Investment successful','Debited Tue, 15 Dec, 7:00 AM by UPI AutoPay')}
+${S.prevented?toast('gn',S.prevented==='moved'?'Saved by the reminder: the money you moved on Saturday covered this debit.':S.prevented==='raised'?'Saved by the health check: the limit you raised covered this debit.':'Saved by the health check: the AutoPay you set up again covered this debit.'):''}
+${S.prior?toast('gn','Your missed-in-a-row count is back to 0.'):''}${okRows('15 Dec')}${close()}`;
+O.saved=()=>`${sheetHead('g','✓',inr(AMT)+'.00','Saved by the retry',`Debited on the ${S.via==='move'?'Wed, 7:00 AM':'Tue, 2:00 PM'} attempt`)}${toast('gn','This month does not count as a miss.')}${okRows(S.via==='move'?'16 Dec':'15 Dec')}${close()}`;
+O.low=()=>{const n=miss();return `${sheetHead('r','!',inr(AMT)+'.00','Debit failed','Tue, 15 Dec, 7:00 AM')}${toast('',`Low balance in ${BANK}. Not a miss yet: we'll retry 3 more times, outside UPI peak hours, and message you first.`)}
+${rows([mrow('Next attempt','Tue, 2:00 PM','#f0c75e'),mrow('Last attempt','Wed, 10:00 PM'),ifFail(n)])}
+<div class="acts"><button class="btn1" data-a="sheet" data-v="move">Move ${inr(AMT)} from Nubra balance</button><button class="btn2" data-a="addmoney">I'll add money to my bank</button></div>${later}`};
+O.retry=()=>`${sheetHead('n',S.via==='move'?'7:00':'2:00','','Retry scheduled',S.via==='move'?`Your ${inr(AMT)} reaches the bank overnight. Next attempt: Wed, 7:00 AM.`:S.via==='limit'?`Limit raised to ${inr(AMT)}. Next attempt: Tue, 2:00 PM.`:'Next attempt: Tue, 2:00 PM.')}
+${rows([mrow('Amount',inr(AMT)),mrow('Attempts left',S.via==='move'?2:3),["We'll message you",'1 hour before']])}
+<div class="acts"><div class="demo"><button data-a="rok">Retry succeeds</button><button data-a="rfail">All retries fail</button></div><button class="btn3" data-a="go" data-v="sip">Close</button></div>`;
+O.exhausted=()=>{const n=miss();return `${sheetHead('r','×',inr(AMT)+'.00','All 4 attempts failed','No units were bought for 15 Dec.')}${missToast(n)}
+<div class="acts"><button class="btn1" data-a="sheet" data-v="pay">Invest ${inr(AMT)} now</button><div class="lbl" style="text-align:center;margin:-4px 0 2px">One-time purchase at today's NAV. This month still shows as missed.</div><button class="btn2" data-a="retain" data-v="post">Lower, pause or change date</button></div><div style="text-align:center;margin-top:6px"><button class="lnk" data-a="go" data-v="sip">Not now</button></div>`};
+O.mandate=()=>{const n=miss();return `${sheetHead('r','!',inr(AMT)+'.00','Debit failed','Tue, 15 Dec, 7:00 AM')}${toast('','Your UPI AutoPay was turned off in your UPI app, so there is nothing to retry.')}
+${rows([mrow('Missed in a row',`${n} of 3`,n>=2?'#f97070':'#f0c75e'),mrow('Next instalment','Fri, 15 Jan')])}
+<div class="acts"><button class="btn1" data-a="sheet" data-v="mandate">Set up AutoPay again</button></div>${later}`};
+O.limitf=()=>{const n=miss();return `${sheetHead('r','!',inr(AMT)+'.00','Debit failed','Tue, 15 Dec, 7:00 AM')}${toast('',`Your AutoPay limit (₹3,000) is below this SIP (${inr(AMT)}).`)}
+${rows([mrow('Raise it, and we retry at','Tue, 2:00 PM','#f0c75e'),ifFail(n)])}
+<div class="acts"><button class="btn1" data-a="sheet" data-v="limit">Raise your limit to ${inr(AMT)}</button></div>${later}`};
+O.bankerr=()=>`${sheetHead('a','↻',inr(AMT)+'.00','Debit delayed','Tue, 15 Dec, 7:00 AM')}${toast('a',"HDFC Bank didn't respond. This is not a miss, and there is nothing you need to do.")}
+${rows([mrow('Next attempt','Tue, 2:00 PM','#f0c75e'),mrow('Attempts left',3),["We'll message you",'Only if it fails again']])}
+<div class="acts"><div class="demo"><button data-a="rok">Retry succeeds</button><button data-a="rfail">All retries fail</button></div><button class="btn3" data-a="go" data-v="sip">Close</button></div>`;
+O.mandateok=()=>`${sheetHead('g','✓','Limit '+inr(LIMIT),'AutoPay is back on','Invest this month\'s amount now? It\'s a one-time purchase; this month still shows as missed.')}${rows([['Bank',BANK],mrow('Next debit','Fri, 15 Jan')])}
+<div class="acts"><button class="btn1" data-a="sheet" data-v="pay">Invest ${inr(AMT)} now</button></div><div style="text-align:center;margin-top:6px"><button class="lnk" data-a="go" data-v="sip">Not now</button></div>`;
+O.invested=()=>`${sheetHead('g','✓',inr(AMT)+'.00','Investment successful','Units are allotted in 1–2 working days')}${toast('a','Your SIP still shows 15 Dec as missed. The next instalment is Fri, 15 Jan.')}${rows([['Fund',SHORT],['Investment type','One-time'],['From',BANK]])}${close('Back to SIP')}`;
+O.done=()=>{const d=S.done;return `${sheetHead(d.c,d.s,'',d.t,d.sub||'')}${rows(d.rows.map(([a,b])=>mrow(a,b)))}${close('Back to SIP')}`};
+O.stopped=()=>`${sheetHead('r','■','','This SIP has stopped','The fund house stops a monthly SIP after 3 missed debits in a row.')}${rows([['Units you hold','<span class="g">Still invested</span>'],mrow('Current value',inr(port().cur)),mrow('Missed','15 Oct, 15 Nov, 15 Dec','#f97070')])}
+<div class="acts"><button class="btn1" data-a="restart" data-v="${AMT}">Restart · ${inr(AMT)} on the 15th</button><button class="btn2" data-a="restart" data-v="2000">Restart at ${inr(2000)} a month</button></div><div class="lbl" style="text-align:center;margin-top:10px">Same fund and date, prefilled.</div>`;
+const OUT=new Set(Object.keys(O));
+const SH={};
+const duo=(l1,a1,l2,a2)=>`<div class="duo"><button class="btn2" data-a="${a1}">${l1}</button><button class="btn1" data-a="${a2}">${l2}</button></div>`;
+SH.skip=()=>`<div class="grab"></div><div class="dh">Skip the 15 Dec instalment?</div>${rows([['Debit on 15 Dec','None'],['Bounce fee','<span class="g">None</span>'],['Your SIP','<span class="g">Stays active</span>'],['Skips in a row','<span class="mono" style="font-weight:400">1 of 2</span>']])}
+<p class="dsub">Skip works up to 2 months in a row, so skipping can't quietly turn into stopping. Skipping once costs about ${r100(fv(AMT,0))} in 10 years; lowering to ${inr(2000)} instead costs about ${r100(fv(3000,0))} (illustration at an assumed 12% a year).</p>
+<button class="btn3" style="margin-top:16px" data-a="retainFromSheet">See other options</button>${duo('Cancel','close','Skip','doskip')}`;
+SH.move=()=>`<div class="grab"></div><div class="dh">Move ${inr(AMT)} to your bank</div>${rows([['To',BANK],['Withdrawable balance',`<span class="mono" style="font-weight:400">${inr(BAL)}</span>`],['Arrives',`<span class="mono" style="font-weight:400">${S.screen==='low'?'Before Wed, 7:00 AM':'By Mon, 14 Dec'}</span>`]])}<p class="dsub">Only withdrawable cash is used. Margin for open positions is never touched.</p>${duo('Cancel','close',`Move ${inr(AMT)}`,'move')}`;
+SH.compare=()=>{const ts=TABS().map(([k,l])=>[k,l,costOf(k)]),mx=Math.max(...ts.map(t=>t[2]),1),lab={lower:`Lower to ${inr(S.low)} once`,skip:'Skip this month',pause:`Pause ${S.pause} month${S.pause>1?'s':''}`,date:`Move to the ${ord(S.day)}`};
+return `<div class="grab"></div><div class="dh">What each choice costs you in 10 years</div><div class="rows" style="margin-top:8px">${ts.map(([k,l,v])=>`<div class="rw"><span>${lab[k]}</span><span class="mono" style="font-weight:400;color:${v?'#f0c75e':'#95dc7a'}">${v?'−'+r100(v):'₹0'}</span></div><div style="height:4px;border-radius:2px;background:#1c2226;margin-top:-6px;margin-bottom:6px"><i style="display:block;height:100%;width:${(v/mx*100).toFixed(1)}%;background:#f0c75e;border-radius:2px"></i></div>`).join('')}</div>
+<p class="dsub">Illustration at an assumed 12% a year, not guaranteed. Mutual funds carry market risk.</p><div class="duo" style="grid-template-columns:1fr"><button class="btn1" data-a="close">Done</button></div>`};
+const upi=(amt,title,line,type,v)=>`<div class="grab"></div><div class="ring" id="upring" data-ap="${v}" aria-live="polite"><span id="tm">04:59</span></div><div class="amt">${amt}</div><h1 class="stt" id="uptt">${title}</h1><p class="stx">${line}</p>${rows([['Fund',SHORT],['Investment type',type],['From',BANK],['UPI ID','you@okhdfcbank']])}<div class="acts"><button class="btn3" data-a="close">Close</button></div>`;
+SH.pay=()=>upi(inr(AMT)+'.00','Investment is being processed','Payment request has been sent to your UPI. Check your app to approve it.','One-time','pay');
+SH.mandate=()=>upi('Limit '+inr(LIMIT),'AutoPay is being set up','AutoPay request has been sent to your UPI. Check your app to approve it.','SIP AutoPay','mandate');
+SH.limit=()=>upi('Limit '+inr(AMT),'AutoPay limit is being raised','Request has been sent to your UPI. Check your app to approve it.','SIP AutoPay','limit');
+SH.stop=()=>`<div class="grab"></div><div class="dh">Stop this SIP?</div><p class="dsub">Units you already hold stay invested, and you can restart anytime. Lowering the amount or pausing keeps the habit alive.</p><div style="height:70px"></div>${duo('Stop SIP','stopok','Keep SIP','close')}`;
+const WIDE=new Set(['skip','move','compare','stop']);
+const nav=s=>{S.stack.push(S.screen);S.screen=s;S.sheet=null;S.menu=false;render();scr.scrollTop=0};
+const flash=(k,t)=>{const d=document.createElement('div');d.className='ftoast';d.setAttribute('role','status');d.innerHTML=toast(k,'');d.querySelector('span').textContent=t;layer.appendChild(d);setTimeout(()=>d.remove(),2600)};
+const outcome=()=>S.sim==='success'?'ok':S.sim==='low'?(S.moved?'ok':'low'):S.sim==='limit'?(S.raised?'ok':'limitf'):S.sim==='bank'?'bankerr':(S.fixed?'ok':(miss()>=3?'stopped':'mandate'));
+const toPhone=()=>{if(innerWidth<=780)document.getElementById('phoneSec').scrollIntoView({behavior:'smooth',block:'start'})};
+const runDebit=()=>{S.prevented=S.sim==='low'&&S.moved?'moved':S.sim==='mandate'&&S.fixed?'fixed':S.sim==='limit'&&S.raised?'raised':null;S.stack=['lock','mfhome','sip'];S.screen=outcome();S.sheet=null;S.menu=false;render();scr.scrollTop=0;toPhone()};
+const setDone=(c,s,t,r)=>{S.done={c,s,t,rows:r};nav('done')};
+const act=(a,v)=>{switch(a){
+case 'open':S.stack=['lock','mfhome'];S.screen='sip';S.sheet=null;S.menu=false;render();scr.scrollTop=0;break;
+case 'go':nav(v);break;
+case 'back':S.screen=S.stack.pop()||'lock';if(OUT.has(S.screen))S.screen='sip';S.sheet=null;S.menu=false;render();scr.scrollTop=0;break;
+case 'menu':S.menu=!S.menu;render();break;
+case 'debit':runDebit();break;
+case 'sheet':S.sheet=v;S.menu=false;render();break;
+case 'close':S.sheet=null;S.menu=false;render();break;
+case 'retain':S.ctx=v;S.tab='lower';nav('retain');break;
+case 'retainFromSheet':S.ctx='pre';S.tab='lower';nav('retain');break;
+case 'tab':S.tab=v;render();break;
+case 'rng':S.rng=v;render();break;
+case 'low':S.low=+v;render();break;
+case 'key':{let s=String(S.low);s=v==='⌫'?s.slice(0,-1):(s==='0'?v:s+v);S.low=Math.min(+s||0,999999);render();break}
+case 'keep':S.keep=!S.keep;render();break;
+case 'pn':S.pause=+v;render();break;
+case 'nd':S.day=+v;render();break;
+case 'move':if(S.screen==='low'){S.via='move';nav('retry')}else{S.moved=true;S.sheet=null;render();flash('gn',`${inr(AMT)} is on its way to your bank`)}break;
+case 'addmoney':S.via='add';nav('retry');break;
+case 'rok':nav('saved');break;
+case 'rfail':nav(miss()>=3?'stopped':'exhausted');break;
+case 'approve':if(v==='limit'){if(S.screen==='limitf'){S.via='limit';nav('retry')}else{S.raised=true;S.sheet=null;render();flash('gn',`Limit raised to ${inr(AMT)}. Tuesday's debit is covered.`)}}else if(v==='pay'){nav('invested')}else if(S.screen==='mandate'){S.fixed=true;nav('mandateok')}else{S.fixed=true;S.sheet=null;render();flash('gn',"AutoPay is back on. Tuesday's debit is covered.")}break;
+case 'doskip':setDone('a','Ⅱ','December skipped',[['Debit on 15 Dec','None'],['Next debit','Fri, 15 Jan'],['Skips in a row','1 of 2']]);break;
+case 'dolow':{if(!lowOK())break;const w=lowWhen();setDone('g','✓',`Lowered to ${inr(S.low)}`,S.keep?[['New amount',inr(S.low)+' a month'],['From',w[0]]]:[[w[0],inr(S.low)],['From '+w[1],inr(AMT)+' again']]);break}
+case 'dopause':{const r=resume(S.pause);setDone('a','Ⅱ',`Paused for ${S.pause} month${S.pause>1?'s':''}`,[['Resumes',dt(r[0],r[1],15)],['Reminder',dt(r[0],r[1],8)],['Units you hold','Stay invested']]);break}
+case 'dodate':setDone('g','✓',`Moved to the ${ord(S.day)}`,[['Next debit',dt(...nextDay(S.day))],['Amount',inr(AMT)]]);break;
+case 'stopok':setDone('r','■','SIP stopped',[['Units you hold','Stay invested'],['Restart','Anytime, prefilled']]);break;
+case 'restart':setDone('g','✓','SIP restarted',[['Amount',inr(+v)+' a month'],['First debit','Fri, 15 Jan'],['Missed in a row','Back to 0']]);break;
+}};
+const render=()=>{
+const out=OUT.has(S.screen);
+scr.innerHTML=out?T.sip():(T[S.screen]||T.lock)();
+fx.innerHTML=(out||S.screen==='sip')?BAR:'';
+clearInterval(timer);layer.innerHTML='';
+let sh='';
+if(out)sh=`<div class="ov"><div class="sht" role="dialog" aria-modal="true" aria-label="Debit day">${O[S.screen]()}</div></div>`;
+if(S.sheet)sh+=`<div class="ov" data-a="close" style="z-index:6"><div class="sht ${WIDE.has(S.sheet)?'wd':''}" role="dialog" aria-modal="true">${SH[S.sheet]()}</div></div>`;
+if(S.menu)sh+=`<div style="position:absolute;inset:0;z-index:6" data-a="menu"></div><div class="menu" role="menu"><button role="menuitem" class="r" data-a="sheet" data-v="stop"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff9b9b" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1" fill="#ff9b9b" stroke="none"/></svg>Stop this SIP</button><button role="menuitem" data-a="menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#727c84" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.4M12 16.6v.1"/></svg>Send feedback</button></div>`;
+layer.innerHTML=sh;
+clearTimeout(apv);const tm=document.getElementById('tm');if(tm){let s=299;timer=setInterval(()=>{s=Math.max(0,s-1);tm.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000);
+const rg=document.getElementById('upring'),v=rg.dataset.ap;apv=setTimeout(()=>{clearInterval(timer);rg.classList.add('g');rg.innerHTML=RI['✓'];document.getElementById('uptt').textContent='Approved in your UPI app';apv=setTimeout(()=>act('approve',v),900)},window.__apMs)}
+document.getElementById('clock').textContent=S.screen==='lock'?'9:41':'7:02';
+document.querySelectorAll('[data-sim]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sim===S.sim));
+document.querySelectorAll('[data-prior]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.prior===S.prior));
+const [st,ti,pts]=NOTES[S.screen]||NOTES.lock,lab={prevent:'Prevent',recover:'Recover',retain:'Retain',happy:'Happy path'}[st];
+document.getElementById('why').innerHTML=`<span class="stage st-${st}">${lab}</span><h2>${ti}</h2><ul>${pts.map(p=>`<li>${p}</li>`).join('')}</ul>`;
+};
+const onTap=e=>{const b=e.target.closest('[data-a]');if(!b)return;if(b.classList.contains('ov')&&e.target!==b)return;act(b.dataset.a,b.dataset.v)};
+scr.addEventListener('click',onTap);layer.addEventListener('click',onTap);fx.addEventListener('click',onTap);
+document.getElementById('simRes').addEventListener('click',e=>{const b=e.target.closest('[data-sim]');if(!b)return;S.sim=b.dataset.sim;render()});
+document.getElementById('simPrior').addEventListener('click',e=>{const b=e.target.closest('[data-prior]');if(!b)return;S.prior=+b.dataset.prior;render()});
+document.getElementById('runDebit').addEventListener('click',runDebit);
+document.getElementById('reset').addEventListener('click',()=>{Object.assign(S,{screen:'lock',moved:false,fixed:false,raised:false,stack:[],sheet:null,menu:false,done:null,prevented:null,keep:false,low:2000,pause:2,day:20,tab:'lower'});render();scr.scrollTop=0});
+document.getElementById('map').addEventListener('click',e=>{const b=e.target.closest('[data-jump]');if(!b)return;const j=b.dataset.jump;S.menu=false;S.sheet=null;
+if(j==='debit')runDebit();else if(j==='retain'){S.ctx='post';S.tab='lower';S.stack=['mfhome','sip'];S.screen='retain';render()}else if(j==='stopped'){S.stack=['mfhome','sip'];S.screen='stopped';render()}else{S.stack=j==='sip'?['lock','mfhome']:j==='mfhome'?['lock']:[];S.screen=j;render()}scr.scrollTop=0;toPhone()});
+const pw=document.getElementById('pw'),ph=document.getElementById('phone'),sec=document.getElementById('phoneSec');
+const fit=()=>{if(document.body.classList.contains('bare'))return;const k=Math.min(1,(sec.clientWidth||413)/413);ph.style.transform=k<1?`scale(${k})`:'';pw.style.width=413*k+'px';pw.style.height=872*k+'px'};
+const ro=new ResizeObserver(fit);ro.observe(sec);
+if(location.hash==='#bare')document.body.classList.add('bare');
+window.__proto={S,render,act};
+render();
+}
+</script>
+</body>
+</html>
